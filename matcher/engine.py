@@ -120,11 +120,30 @@ def payer_on(chart, day):
     return best[-1]["payer"] if best else None
 
 
-def pick_record(records, ingredient, payer_token):
-    """records: {record_id: sorted_record dict}. Match drug ingredient + payer part of the record id."""
+def not_covered_reason(record_id, request, vocab):
+    """Some records cover only certain product forms (vocab.json: record_product_limits). Returns a sentence saying why this
+    order is outside the record, or None if the record applies. A record with no entry there applies to every order of the drug.
+    An order whose RxNorm code is missing or not on the covered list is outside the record: that sends it to a person instead of
+    giving an automatic answer from a policy that may not apply."""
+    lim = (vocab.v.get("record_product_limits") or {}).get(record_id)
+    if not lim or request is None:
+        return None
+    code = request.get("rxnorm")
+    if code in lim["covered_rxnorm"]:
+        return None
+    named = (lim.get("not_covered_names") or {}).get(code)
+    return (f"order code {code or 'not given'}" + (f" ({named})" if named else "")
+            + " is not a product form this record covers (covered codes: " + ", ".join(lim["covered_rxnorm"]) + ")")
+
+
+def pick_record(records, ingredient, payer_token, request=None, vocab=None):
+    """records: {record_id: sorted_record dict}. Match drug ingredient + payer part of the record id.
+    If request AND vocab are given, a record that does not cover the ordered product form is skipped (returns None)."""
     for rid, rec in records.items():
         parts = rid.split("__")
         if rec.get("requested_ingredient") == ingredient and len(parts) >= 2 and parts[1] == payer_token:
+            if request is not None and vocab is not None and not_covered_reason(rid, request, vocab):
+                return None
             return rid
     return None
 
@@ -213,7 +232,11 @@ def evaluate_file(patient_path, sorted_folder, vocab, practitioners=None, phase=
         return None, "no drug with a rule record ordered in this chart"
     payer = payer_on(chart, req["date"])
     tok = vocab.payer_token(payer)
-    rid = pick_record(records, ing, tok)
+    rid = pick_record(records, ing, tok, req, vocab)
     if not rid:
-        return None, f"NO RULE RECORD for {ing} + {payer}"
+        why = ""
+        plain = pick_record(records, ing, tok)
+        if plain:
+            why = ": " + not_covered_reason(plain, req, vocab)
+        return None, f"NO RULE RECORD for {ing} + {payer}{why}"
     return evaluate(records[rid], chart, vocab, phase, req, paths[rid]), None

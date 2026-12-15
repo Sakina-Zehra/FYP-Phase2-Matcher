@@ -26,7 +26,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 from matcher.checks import CHECKS, MET, NOT_MET, MISSING, UNCLEAR, NA  # noqa: E402
-from matcher.engine import evaluate as engine_evaluate, eval_node, leaves as tree_leaves, pick_record, roll_up  # noqa: E402
+from matcher.engine import evaluate as engine_evaluate, eval_node, leaves as tree_leaves, pick_record, not_covered_reason, roll_up  # noqa: E402
 from matcher.chart_reader_synthea import read_chart, load_practitioners  # noqa: E402
 from test_boundaries import (chart, cond, med, ob, ref, back, V, LEAVES, of, evaluate, REQUESTED, ctx,  # noqa: E402
                              weight, START)
@@ -791,6 +791,74 @@ class ChartReader(unittest.TestCase):
     def test_empty_bundle_does_not_crash(self):
         c = self.read()
         self.assertEqual(c["medications"], [])
+
+
+# ====================================================================== 6. product forms a record covers
+class CoveredProductForms(unittest.TestCase):
+    """UHC Xolair covers only the prefilled syringe / autoinjector (Yusra's benefit_routing note). An order for the clinic vial
+    must come back as NO RULE RECORD, as the answer key says, not as a pass/fail against a policy that does not apply."""
+    RID = "xolair__uhc__commercial"
+
+    @staticmethod
+    def order(code, display="omalizumab"):
+        return {"rxnorm": code, "display": display, "kind": "request", "date": "2019-03-01", "status": "active"}
+
+    @classmethod
+    def records(cls):
+        return {rid: rec for rid, (_, rec) in RECORDS.items()}
+
+    @unittest.skipUnless(HAVE, "no sorted records in normalized/")
+    def test_prefilled_syringe_codes_use_the_record(self):
+        for code in ("2058946", "2058943", "2673760", "2673761", "2673762", "2673763", "2663920", "2663923", "2058950", "2058949", "2663918", "2663917"):
+            with self.subTest(code):
+                self.assertEqual(pick_record(self.records(), "omalizumab", "uhc", self.order(code), V), self.RID)
+
+    @unittest.skipUnless(HAVE, "no sorted records in normalized/")
+    def test_clinic_vial_and_unknown_codes_get_no_record(self):
+        for code in ("1657212", "999", None, "2726008", "1186440"):
+            with self.subTest(code):
+                self.assertIsNone(pick_record(self.records(), "omalizumab", "uhc", self.order(code), V))
+
+    @unittest.skipUnless(HAVE, "no sorted records in normalized/")
+    def test_old_three_argument_call_is_unchanged(self):
+        self.assertEqual(pick_record(self.records(), "omalizumab", "uhc"), self.RID)
+
+    @unittest.skipUnless(HAVE, "no sorted records in normalized/")
+    def test_other_records_never_limited(self):
+        recs = self.records()
+        for rid in recs:
+            if rid != self.RID:
+                with self.subTest(rid):
+                    self.assertIsNone(not_covered_reason(rid, self.order("1657212"), V))
+
+    def test_the_only_limited_record_is_xolair_uhc(self):
+        lims = {k for k in V.v["record_product_limits"] if not k.startswith("_")}
+        self.assertEqual(lims, {self.RID})
+        self.assertEqual(V.v["record_product_limits"][self.RID]["covered_rxnorm"],
+                         ["2058943", "2058946", "2673760", "2673761", "2673762", "2673763", "2663920", "2663923", "2058950", "2058949", "2663918", "2663917"])
+
+    @unittest.skipUnless(HAVE, "no sorted records in normalized/")
+    def test_evaluate_file_says_no_rule_record_for_vial_chart(self):
+        from matcher.engine import evaluate_file
+        def bundle_for(code, display):
+            return bundle(
+                {"resourceType": "Patient", "id": "p1", "birthDate": "1980-01-01", "gender": "female"},
+                {"resourceType": "Condition", "id": "c1", "code": {"coding": [{"system": "icd10", "code": "J45.50", "display": "asthma"}]},
+                 "onsetDateTime": "2015-01-01T00:00:00Z", "clinicalStatus": {"coding": [{"code": "active"}]}},
+                ChartReader.order("2019-03-01", code=code, display=display, status="active"),
+                {"resourceType": "ExplanationOfBenefit", "id": "eob", "billablePeriod": {"start": "2019-01-01"},
+                 "contained": [{"resourceType": "Coverage", "type": {"text": "UnitedHealthcare"}}]})
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "c.json")
+            json.dump(bundle_for("1657212", "omalizumab 150 MG Injection [Xolair]"), open(p, "w"))
+            res, err = evaluate_file(p, NORM, V)
+            self.assertIsNone(res)
+            self.assertTrue(err.startswith("NO RULE RECORD"), err)
+            self.assertIn("1657212", err)
+            json.dump(bundle_for("2058946", "Xolair 150 MG in 1 ML Prefilled Syringe"), open(p, "w"))
+            res, err = evaluate_file(p, NORM, V)
+            self.assertIsNone(err)
+            self.assertEqual(res["record_id"], self.RID)
 
 
 if __name__ == "__main__":

@@ -1062,10 +1062,9 @@
           "fluticasone_mcg_per_day": 1000
         },
         "896209": {
-          "label": "Advair Diskus 250/50, 1 puff twice a day",
+          "label": "Advair 250/50, 1 puff twice a day",
           "fluticasone_mcg_per_day": 500
         }
-        
       }
     }
   },
@@ -1095,7 +1094,45 @@
     "CONSULT": "The policy also accepts 'in consultation with' a specialist. The chart records the prescriber only, so a consultation cannot be seen.",
     "PRESCRIBER_RESPONSE": "The policy leaves 'responded' to the prescriber. The evidence found in the chart is shown; the decision is the reviewer's.",
     "SKIN_TEST": "A skin test is recorded, but the chart has no wheal size, so 'positive' (3 mm or more above the negative control, standard cut-off) cannot be read.",
-    "BURST_DAYS": "UHC asks for steroid bursts of at least 3 days. The length is read from the order's start and end dates. An order with no end date has no known length, so it goes to manual review.",
+    "BURST_DAYS": "UHC asks for steroid bursts of at least 3 days. The steroid orders in the chart do not say how many days, so these cannot be confirmed automatically.",
     "RENEWAL_SEVERITY": "The Humana RA policy lists one set of criteria and gives no separate renewal criteria. It does not say when 'moderately to severely active' is measured at a renewal. Using the latest CDAI would fail patients who responded to treatment, so a person decides. Source: Humana Orencia / Simponi Aria / Cimzia policy PDFs (no renewal wording)."
+  },
+  "record_product_limits": {
+    "_about": "Some Phase 1 records cover only certain product forms (from the record's benefit_routing.routing_notes). If the chart's order for the drug has an RxNorm code that is NOT in covered_rxnorm, the matcher returns NO RULE RECORD instead of judging the patient against a policy that does not apply to that form. Codes are RxNorm; the name of each code is from RxNav (National Library of Medicine).",
+    "xolair__uhc__commercial": {
+      "covered_rxnorm": [
+        "2058943",
+        "2058946",
+        "2673760",
+        "2673761",
+        "2673762",
+        "2673763",
+        "2663920",
+        "2663923",
+        "2058950",
+        "2058949",
+        "2663918",
+        "2663917"
+      ],
+      "covered_names": {
+        "2058943": "1 ML omalizumab 150 MG/ML Prefilled Syringe",
+        "2058946": "Xolair 150 MG in 1 ML Prefilled Syringe",
+        "2673760": "1 ML omalizumab 150 MG/ML Auto-Injector",
+        "2673761": "Xolair 150 MG in 1 ML Auto-Injector",
+        "2673762": "0.5 ML omalizumab 150 MG/ML Auto-Injector (75 mg)",
+        "2673763": "Xolair 75 MG in 0.5 ML Auto-Injector",
+        "2663920": "2 ML omalizumab 150 MG/ML Auto-Injector (300 mg)",
+        "2663923": "Xolair 300 MG in 2 ML Auto-Injector",
+        "2058950": "Xolair 75 MG in 0.5 ML Prefilled Syringe",
+        "2058949": "0.5 ML omalizumab 150 MG/ML Prefilled Syringe (75 mg)",
+        "2663918": "Xolair 300 MG in 2 ML Prefilled Syringe",
+        "2663917": "2 ML omalizumab 150 MG/ML Prefilled Syringe (300 mg)"
+      },
+      "not_covered_names": {
+        "1657212": "Xolair vial given in the clinic (lyophilized powder, provider-administered)"
+      },
+      "source": "Yusra's record xolair__uhc__commercial.json, benefit_routing.routing_notes: the program (2026 P 2238-12) applies ONLY to the prefilled syringe and prefilled autoinjector for self-administered subcutaneous use under the pharmacy benefit, not the vial given by a provider. Code names are as shown on RxNav (National Library of Medicine), copied by Sakina on 2026-12-15.",
+      "open_item": "Omlyclo (omalizumab-igec) products are NOT listed: the policy text we have does not say whether Omlyclo is covered, so they return NO RULE RECORD (go to a person) until checked against the PDF."
+    }
   }
 }
